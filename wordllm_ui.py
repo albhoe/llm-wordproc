@@ -7,6 +7,7 @@ from textual.widgets.text_area import Selection
 from typing import Optional
 import argparse
 from pathlib import Path
+import traceback
 
 from llm_functions import WordProcessorAssistant
 
@@ -37,9 +38,10 @@ class NotepadApp(App):
 
     def __init__(self, path: str, verbose: bool = False, fresh = False) -> None:
         super().__init__()
-        self.path = path
+        self.path = Path(path).with_suffix("").with_suffix(".json")
+        print(self.path)
         self.verbose = verbose
-        self.ai = WordProcessorAssistant(document_path=path+".json", verbose=verbose, fresh = fresh)
+        self.ai = WordProcessorAssistant(document_path=self.path, verbose=verbose, fresh = fresh)
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -70,7 +72,8 @@ class NotepadApp(App):
     def action_save(self) -> None:
         text = self.query_one(TextArea).text
         synced_blocks = self.ai.save_doc_and_retriever(text)
-        self.notify(f"Saved. {synced_blocks} synchronized with retriever.")
+        self.path.with_suffix(".md").write_text(text,encoding="utf-8")
+        self.notify(f"Saved. {synced_blocks} blocks synchronized with retriever.")
 
     def action_prev(self) -> None:
         if (i:=self.ai.fsiterator_prev()) is not None:
@@ -101,8 +104,9 @@ class NotepadApp(App):
     def update_all(self, ai_response: str | None = None) -> None:
         self.title = self.ai.doc.title
         self.query_one("#manifest").update(f"Manifest: {self.ai.doc.manifest}")
-        # Hold onto this. At some point the document will be able to edit itself, so the UI should jump the cursor to that part.
-        # self.query_one('#editor').text = self.ai.doc.get_text()
+        editor = self.query_one('#editor',TextArea) 
+        editor.history.checkpoint()
+        editor.replace(start=(0,0),end=editor.document.end, insert=self.ai.doc.get_text())
         editor = self.query_one('#editor')
         if ai_response:
             self.query_one('#answer').update(ai_response)
@@ -113,16 +117,28 @@ class NotepadApp(App):
 
     @on(Input.Submitted, "#question")
     def ask_question(self, event: Input.Submitted) -> None:
+        self.action_save()
         self.notify("Thinking...")
         question = event.value.strip()
         if not question:
             return
-        highlight = self.query_one(TextArea).selected_text
+        editor = self.query_one(TextArea)
+        selected = editor.selected_text
+        r1,c1 = editor.selection.start
+        r2,c2 = editor.selection.end
+        #self.notify(f"selected {startrow},{startcol} to {end}, select text: {select}")
         try:
-            answer = self.ai.answer_question(question, highlight=highlight)
+            answer = self.ai.answer_question(question, selected=selected, selected_location=((r1,c1),(r2,c2)))
         except Exception as e:
-            answer = f"Sorry, there was an exception with your request: {e}"
+            if self.verbose > 0:
+                answer =  "".join(traceback.format_exception(e))
+            else:
+                answer = f"Sorry, there was an exception with your request:{type(e).__name__}: {e!r}"
+            assert not(answer is None), "There was an exception"
         self.update_all(ai_response=answer)
+        #Reset cursor to their initial position.
+        editor.move_cursor(location=(r1,c1),center=True)
+        return
 
 
 
@@ -137,6 +153,8 @@ if __name__ == "__main__":
         if Path(memory_path).exists() or Path(index_path).exists():
             raise FileExistsError(f"File {path} already exists. Use a different path or manually remove the file.")
         else:
+            if args.verbose > 0:
+                print("Creating a fresh document")
             fresh = True
     else:
         if not (memory_path.exists()):
