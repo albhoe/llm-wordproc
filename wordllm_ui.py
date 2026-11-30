@@ -72,6 +72,7 @@ class NotepadApp(App):
     def action_save(self) -> None:
         text = self.query_one(TextArea).text
         synced_blocks = self.ai.save_doc_and_retriever(text)
+        self.path.with_suffix(".md").write_text(text,encoding="utf-8")
         self.notify(f"Saved. {synced_blocks} blocks synchronized with retriever.")
 
     def action_prev(self) -> None:

@@ -15,8 +15,7 @@ from wordllm_doc import WordLLMDocument, load_document
 from fuzzysearch import FuzzySearchIterator
 from retriever import Retriever
 
-MAX_CONTEXT_WINDOW = 4096
-APPROX_CHARS_PER_TOKEN = 8
+MAX_CONTEXT_WINDOW = 8192
 
 env=load_dotenv(dotenv_path=".env", override=True)
 
@@ -116,13 +115,9 @@ class WordProcessorAssistant():
                 response_len = 0
                 chunk_num=0
                 for index in top:
-                    lo = max(0,index-1)
-                    hi = min(index+1,len(self.doc.blocks)-1)
-                    needed_indices = [index]
-                    if lo < index:
-                        needed_indices = [lo,index]
-                    if index < hi:
-                        needed_indices.append(hi)
+                    lo = max(0,index-2)
+                    hi = min(index+2,len(self.doc.blocks)-1)
+                    needed_indices = range(lo,hi)
                     neighbor_blocks = [self.doc.blocks[i] for i in needed_indices]
                     text = "\n".join([f"(Block ID:{b.id}, Block Text:\"{b.text}\n\")," for b in neighbor_blocks])
                     text = f"Chunk {chunk_num} similarity {float(scores[index])}: ["+text+f"],"
@@ -226,9 +221,14 @@ class WordProcessorAssistant():
                     if ri==r2:
                         tempendbuffer = endbuffer
                     block.update_from_text(tempstartbuffer+text_parameter+tempendbuffer)
-                    tempstartbuffer = tempstartbuffer[-min(WINDOW,len(tempstartbuffer)):]
-                    tempendbuffer = tempendbuffer[:min(WINDOW,len(tempendbuffer))]
-                    return f"The neighboring text is now: \"{tempstartbuffer}{text_parameter}{tempendbuffer}\" Verify that this has the correct spacing and punctuation before and after each word, but incomplete words at the beginning and end of the fragment are safe. If it is not correct, try again with different spacing and punctuation around text_parameter. Also try to keep asterisks for markup syntax if there were any in the original selected text."
+                    prev_words = tempstartbuffer.split()
+                    if len(prev_words) > 0:
+                        tempstartbuffer=prev_words[-1]
+                    next_words = tempendbuffer.split()
+                    if len(next_words)>0:
+                        tempendbuffer=next_words[0]
+                    
+                    return f"The neighboring text is now: \"{tempstartbuffer}{text_parameter}{tempendbuffer}\" Verify that this has the correct spacing and punctuation before and after each word, but incomplete words at the beginning and end of the fragment are safe. If words are touching, try adding spaces to text_parameter, and try removing spaces if there is too much space."
                 else:
                     return "Edit budget expended. Allow the user to intervene manually."
             except Exception as e:
