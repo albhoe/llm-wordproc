@@ -5,7 +5,7 @@ from sentence_transformers import SentenceTransformer
 
 from wordllm_doc import WordLLMDocument
 
-MODEL_NAME = "all-MiniLM-L6-v2"
+MODEL_NAME = "all-MiniLM-L12-v2"
 _model: SentenceTransformer | None = None
 
 
@@ -29,22 +29,26 @@ class Retriever:
         self.matrix: np.ndarray | None = None
         self.verbose:bool = False
         self.doc = doc
-        self._load(doc)
+        self._load()
 
     # ---- persistence ----------------------------------------------------
 
-    def _load(self,doc) -> None:
+    def _load(self) -> None:
         if not (self.doc_path.exists()):
             return
-        if doc.embedding_model != MODEL_NAME:
+        if self.doc.embedding_model != MODEL_NAME:
             # Vectors from a different model are meaningless here; start fresh.
+            print("Saved matrix uses different embedding model.") 
+            self.doc.embedding_model = MODEL_NAME    
+            print(f"force rebuilt {self.sync(self.doc,force=True)} blocks")
+            self._save()
             return
         try:
             self.matrix = np.load(self.index_path)
         except:
             #If matrix cannot be read, forcibly rebuild it
             print("matrix not found.")
-            print(f"force rebuilt {self.sync(doc,force=True)} blocks")
+            print(f"force rebuilt {self.sync(self.doc,force=True)} blocks")
             self._save()
 
     def _save(self) -> None:

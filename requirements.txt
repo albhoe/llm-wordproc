@@ -1,5 +1,7 @@
+dotenv
 textual
 langchain_classic
+langchain-google-genai
 langchain_tavily
 langchain_openai
 sentence-transformers

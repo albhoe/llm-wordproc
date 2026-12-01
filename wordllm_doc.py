@@ -48,7 +48,7 @@ class Block:
 class WordLLMDocument:
     title: str = "Untitled"
     manifest: str = "A document for general use." #Explains the overall "vibe" of the document for the LLM.
-    embedding_model:str = "all-MiniLM-L6-v2"
+    embedding_model:str = "all-MiniLM-L12-v2"
     blocks: list[Block] = field(default_factory=dict())
     version: int = 1                    # bump when the schema changes
     
@@ -122,7 +122,7 @@ def document_from_dict(data: dict) -> WordLLMDocument:
         raise ValueError("Not an llm-wordproc document")
     manifest = data.get("manifest", "")
     version = data.get("version", 1)
-    embedding_model = data.get("embedding_model","all-MiniLM-L6-v2")
+    embedding_model = data.get("embedding_model","all-MiniLM-L12-v2")
     if version > SCHEMA_VERSION:
         raise ValueError(f"Document version {version} is newer than supported")
     blocks = []
