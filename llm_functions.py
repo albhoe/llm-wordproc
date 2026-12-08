@@ -39,7 +39,7 @@ llm = None
 def get_llm():
     global llm
     if llm is None:
-        llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", google_api_key=gemini_key, thinking_level="low",include_thoughts=True)
+        llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", google_api_key=gemini_key, thinking_level="medium",include_thoughts=True)
     return llm
 
 def chunk_text(text:str, chunk_size:int=4000, chunk_overlap:int=200) -> list[LangchainDocument]:
@@ -208,25 +208,24 @@ class WordProcessorAssistant():
         prompt = f"Document title: {self.doc.title} Document manifest: {self.manifest}\n Question: {question}"
         agent_state = {"messages":[{"role":"user","content":prompt}]}
         if selected:
-            focus_prompt = f"Additionally, I have selected text selected within the document for you to focus on and interact with. The selection arrives as a JSON object. Its fields are data:\\ \
+            focus_prompt = f"I have selected text selected within the document for you to focus on and interact with. The selection arrives as a JSON object. Its fields are data:\\ \
             - block_ids: id list of the blocks containing selection \\ \
             - left_buffer: the text immidiately preceding the selection. This cannot be edited. \\ \
             - selected_text: the text the user selected. You have permission to replace this with the edit_block tool if and only if requested by the user. \\ \
             - right_buffer: the text immidiately following the selection. This cannot be edited. \\ \
-            - selected_text: the portion the user selected: {
-                json.dumps({"selected_block_ids": [b.id for b in selected_blocks],
+            {json.dumps({"selected_block_ids": [b.id for b in selected_blocks],
                             "left_buffer": startbuffer,
                             "selected_text": selected,
                             "right_buffer": endbuffer,
+                            "left_buffer_location": (r1,c1),
+                            "right_buffer_location": (r2,c2)
                              })}"
-            agent_state["messages"].append({"role":"user","content":focus_prompt})
-            
-            
+            agent_state["messages"].insert(0,{"role":"user","content":focus_prompt})
 
-        modify_manifest_tool = StructuredTool.from_function(self.modify_manifest, name="modify_manifest", description="Changes the document manifest to match the new_manifest string. The new_manifest describes a change in the intended tone, style, and 'vibes' of the document, not the factual details or events. Use this tool if and only if the user explictly requests such a change. It does not change the document text, and should not be used as such.")
-        rename_document_tool = StructuredTool.from_function(self.rename_document,name="rename_document",description="Changes the internal title of the document to match the new_title string. Note that this does not change the file name in memory.")
-        retriever_tool = StructuredTool.from_function(self.retrieve,name="retrieve",description="Does a fuzzy semantic search for information pertaining to 'query', returning chunks of text surrounding the semantically similar block up to a length set in the configuration. For unknown names and words, consider followup questions to retrieve or tavily_search")
-        create_fsiterator_tool = StructuredTool.from_function(self.create_fsiterator, name="create_fsiterator", description="Creates an iterator object that will be visible on the user interface as a highlighted text selection. If a user makes a request like (highlight, quote, reference) sections of text, call this tool with the relevant block_ids. Do not put strings other than valid block ids into the list.")
+        modify_manifest_tool = StructuredTool.from_function(self.modify_manifest, name="modify_manifest", description="Used to change the document manifest to match the new_manifest string. The new_manifest describes a change in the intended tone, style, and 'vibes' of the document, not the factual details or events. Use this tool if and only if the user explictly requests such a change. It does not change the document text, and should not be used as such.")
+        rename_document_tool = StructuredTool.from_function(self.rename_document,name="rename_document",description="Used to change the internal title of the document to match the new_title string. Note that this does not change the file name in memory.")
+        retriever_tool = StructuredTool.from_function(self.retrieve,name="retrieve",description="When a user's request requires information from the document, call this tool for fuzzy semantic search for information pertaining to 'query', returning chunks of text surrounding the semantically similar block up to a length set in the configuration. For unknown names and words, consider followup questions to retrieve or tavily_search")
+        create_fsiterator_tool = StructuredTool.from_function(self.create_fsiterator, name="create_fsiterator", description="If a user makes a request like (highlight, quote, reference) sections of text, call this tool with the relevant block_ids to create an iterator object that will be visible on the user interface as a highlighted text selection.  If you want to bring a passage to a user's attention, create_fsiterator with the relevant block_ids to highlight these blocks on the user interface. Do not put strings other than valid block ids into the list.")
         
         WINDOW = 32
         tempstartbuffer=""
@@ -248,19 +247,19 @@ class WordProcessorAssistant():
                     block.update_from_text(tempstartbuffer+text_parameter+tempendbuffer)
                     prev_words = tempstartbuffer.split()
                     if len(prev_words) > 0:
-                        tempstartbuffer=prev_words[-2:]
+                        tempstartbuffer=" ".join(prev_words[-2:])
                     next_words = tempendbuffer.split()
                     if len(next_words)>0:
-                        tempendbuffer=next_words[:1]
+                        tempendbuffer=" ".join(next_words[:1])
                     
                     return f"The neighboring text is now: \"{tempstartbuffer}{text_parameter}{tempendbuffer}\" Verify that this has the correct spacing and punctuation before and after each word. If words are touching or improperly spaced, diagnose the problem and reason through how to change text_parameter to make the spacing correct before trying again."
                 else:
                     return "Edit budget expended. Inform the user of what you have done so far, and ask for further prompting."
             except Exception as e:
                 return f"Exception during edit: {e!r}"
-        edit_block_tool = StructuredTool.from_function(edit_block,name="edit_block",description="Replaces the user's selected_text with text_parameter, limited to the portion contained in one block. If the user's selection contains multiple blocks, this tool can only edit the blocks one at a time. This tool can only edit the user's selected_text, and it will always preserve the buffers outside the user's selection. Create text_parameter so that it can be substituted for the user's selection, preserving the spaces, punctuation, and asterisks at the beginning and end of the original selected text so the resulting text fragment reads cleanly. If it does not read cleanly, modify the text_parameter and try again.")
+        edit_block_tool = StructuredTool.from_function(edit_block,name="edit_block",description="If the user requests actions like (write, edit, check, insert, replace), edit_block replaces the user's selected_text with text_parameter, limited to the portion contained in one block. If the user's selection contains multiple blocks, this tool can only edit the blocks one at a time. This tool can only edit the user's selected_text, and it will always preserve the buffers outside the user's selection. Create text_parameter so that it can be substituted for the user's selection, preserving the spaces, punctuation, and asterisks at the beginning and end of the original selected text.")
 
-        agent = create_agent(self.llm, tools=[search_tool,modify_manifest_tool,rename_document_tool,retriever_tool,create_fsiterator_tool,edit_block_tool], system_prompt="You are a secretary that can read, interact with, and answer questions about a specific document. Call 'retrieve' and 'tavily_search' at least once and use followup queries to get clarifying details about information in the initial search before answering. If there is a passage in the document relevant to your response, create_fsiterator with the relevant block_ids to highlight these blocks on the user interface.")
+        agent = create_agent(self.llm, tools=[search_tool,modify_manifest_tool,rename_document_tool,retriever_tool,create_fsiterator_tool,edit_block_tool], system_prompt="You are a secretary that can read, interact with, and answer questions about a specific document. Step through each instruction in the request when planning your response. Call 'retrieve' and 'tavily_search' at least once, and optionally make followup queries to get clarifying details about information revealed by the initial search before answering. It is preferable to interact using the edit or create tools rather than copying blocks of text to or from the response text content.")
 
         result = agent.invoke(input=agent_state,)
         if self.verbose > 0:

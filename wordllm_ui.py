@@ -128,7 +128,7 @@ class NotepadApp(App):
         r2,c2 = editor.selection.end
         #self.notify(f"selected {startrow},{startcol} to {end}, select text: {select}")
         try:
-            answer = self.ai.answer_question(question, selected=selected, selected_location=((r1,c1),(r2,c2)))
+            answer = self.ai.answer_question(question, selected=selected, selected_location=((r1,min(c1,c2)),(r2,max(c1,c2))))
         except Exception as e:
             if self.verbose > 0:
                 answer =  "".join(traceback.format_exception(e))
