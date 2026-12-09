@@ -38,7 +38,13 @@ llm = None
 
 def get_llm():
     global llm
-    if llm is None:
+    try:
+        if llm is None:
+            llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", google_api_key=gemini_key, thinking_level="medium",include_thoughts=True)
+        assert llm is not None, "Failed to initialize LLM."
+        return llm
+    except Exception as e:
+        #Fallback system
         llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", google_api_key=gemini_key, thinking_level="medium",include_thoughts=True)
     return llm
 
@@ -257,9 +263,9 @@ class WordProcessorAssistant():
                     return "Edit budget expended. Inform the user of what you have done so far, and ask for further prompting."
             except Exception as e:
                 return f"Exception during edit: {e!r}"
-        edit_block_tool = StructuredTool.from_function(edit_block,name="edit_block",description="If the user requests actions like (write, edit, check, insert, replace), edit_block replaces the user's selected_text with text_parameter, limited to the portion contained in one block. If the user's selection contains multiple blocks, this tool can only edit the blocks one at a time. This tool can only edit the user's selected_text, and it will always preserve the buffers outside the user's selection. Create text_parameter so that it can be substituted for the user's selection, preserving the spaces, punctuation, and asterisks at the beginning and end of the original selected text.")
+        edit_block_tool = StructuredTool.from_function(edit_block,name="edit_block",description="If the user requests actions like (write, edit, check, insert, replace), edit_block replaces the user's selected_text with text_parameter, limited to the portion contained in one block. If the user's selection contains multiple blocks, this tool can only edit the blocks one at a time. This tool can only edit the user's selected_text, and it will always preserve the buffers outside the user's selection. Create text_parameter so that it can be substituted for the user's selection, preserving the spaces, punctuation, and asterisks at the beginning and end of the original selected text. Do not write any text replacing anything in left_buffer or right_buffer, as these are outside the user's selection and will remain unchanged.")
 
-        agent = create_agent(self.llm, tools=[search_tool,modify_manifest_tool,rename_document_tool,retriever_tool,create_fsiterator_tool,edit_block_tool], system_prompt="You are a secretary that can read, interact with, and answer questions about a specific document. Step through each instruction in the request when planning your response. Call 'retrieve' and 'tavily_search' at least once, and optionally make followup queries to get clarifying details about information revealed by the initial search before answering. It is preferable to interact using the edit or create tools rather than copying blocks of text to or from the response text content.")
+        agent = create_agent(self.llm, tools=[search_tool,modify_manifest_tool,rename_document_tool,retriever_tool,create_fsiterator_tool,edit_block_tool], system_prompt="You are a secretary that can read, interact with, and answer questions about a specific document. Step through each instruction in the request when planning your response. Call 'retrieve' and 'tavily_search' at least once, and optionally make followup queries to get clarifying details about information revealed by the initial search before answering. It is preferable to interact using the edit or create tools rather than copying blocks of text to and from the response text content.")
 
         result = agent.invoke(input=agent_state,)
         if self.verbose > 0:
